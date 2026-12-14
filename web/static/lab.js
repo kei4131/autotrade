@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id),view=$('lab'),pages=['账户总览','实时模拟','历史训练','经验库管理','交易统计','对照实验','模型与系统设置'];
-let tab=1,state,library='',account='',timer,page=0,tradePage=0,serial=0;
+let tab=0,state,library='',account='',timer,page=0,tradePage=0,serial=0;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f=(x,n=2)=>x==null?'—':Number(x).toLocaleString('zh-CN',{maximumFractionDigits:n,minimumFractionDigits:n});
 const date=t=>t?new Date(t*1000).toISOString().slice(0,19).replace('T',' '):'—';
@@ -22,15 +22,22 @@ async function api(a,b={}){
  const r=await fetch('/api/lab/'+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
  const j=await r.json();if(!j.ok)throw Error(j.error||'操作未完成');return j.data;
 }
+async function home(){
+ if(!$('homeMeter'))return;
+ const h=await api('home'),u=h.usage;
+ if(!$('homeMeter'))return;
+ $('homeMeter').innerHTML='<b>前瞻 · '+esc(h.phase.phase)+'</b><span>'+esc(h.phase.reason||'监测中')+'</span><span>经验 '+h.cards+' 张</span><span>本次前瞻与测试 '+u.calls+' 次 · '+(u.input+u.output)+' tokens · '+((state.model.input_price||state.model.output_price)?'估费 '+f(u.cost,5):'未设单价')+'</span><span>历史任务 '+(h.active?'运行中':'空闲')+'</span>';
+}
 function status(s){
  const d=s.trade;
  $('phasebar').innerHTML='<b>'+esc(s.phase)+' · '+s.seconds+' 秒</b><span title="'+esc(s.reason)+'">'+esc(s.reason||'监测中')+'</span><small>上次模型成功 UTC '+date(s.success)+'</small><small>最近一局 '+(d?esc(d.outcome)+' '+f(d.R)+' R':'—')+'</small>';
 }
 function nav(){
- $('labnav').innerHTML='<strong>研究台 · C2</strong>'+pages.map((x,i)=>btn('tab',x,i===tab?'on':'',i)).join('')+'<small>仅虚拟资金</small>';
+ $('labnav').innerHTML='<strong>AutoTrade</strong>'+pages.map((x,i)=>btn('tab',x,i===tab?'on':'',i)).join('')+'<small>● 纯模拟</small>';
 }
 async function go(n){
  tab=Number(n);nav();const version=++serial;
+ $('liveOps').hidden=tab!==1;
  view.hidden=[1,6].includes(tab);
  if(view.hidden){
    $('main').classList.remove('no-side');
@@ -39,10 +46,10 @@ async function go(n){
  }
  view.innerHTML='<p>正在读取本地记录…</p>';view.scrollTop=0;
  state=await api('status');if(version!==serial)return;
- const h='<h1>'+pages[tab]+'</h1>';
+ const h='<h1>'+pages[tab]+'</h1>'+(tab===0?'<div id="homeMeter" class="wrap"></div>':'');
  if(tab===3){view.innerHTML=h+libraryPage();await browse()}
  else if(tab===2||tab===5){view.innerHTML=h+training();estimate();progress()}
- else{view.innerHTML=h+dashboard();await balances()}
+ else{view.innerHTML=h+dashboard();await balances();await home()}
 }
 const funds=()=>field('capital','虚拟初始资金',10000,'number')+field('rate','单边手续费 · bp',10,'number')+field('slippage','单边滑点 · bp',2,'number');
 const getFunds=()=>({initial:val('capital'),fee:val('rate'),slip:val('slippage')});
@@ -70,7 +77,9 @@ async function balances(){
  const s=d.state,c=d.cfg,a=s.stats||{},eq=Number(s.equity),gross=Number(s.gross),size=Number(s.qty);
  const pos=size?esc(a.market?.[1])+' '+(size>0?'多':'空')+' '+f(Math.abs(size),6):'空仓';
  const rows=d.history.slice(tradePage*50,tradePage*50+50);
- const h=metrics([['总资产',f(eq)],['累计收益率',pct(eq/c.initial-1)],['净收益',f(s.net)],['最大回撤',pct(s.max_dd)],['已平局数',a.n||0],['胜率',pct(d.win)],['盈亏比',f(d.ratio)],['原始平均 R',d.rvals.length?f(d.rvals.reduce((x,y)=>x+y,0)/d.rvals.length):'—']]);
+ const today=new Date();today.setHours(0,0,0,0);
+ const base=d.points.filter(p=>p[0]<today.getTime()).at(-1)?.[1]??Number(c.initial);
+ const h=metrics([['总资产',f(eq)],['今日盈亏 · 本地',id.includes(':')?'—':f(eq-base)],['累计收益率',pct(eq/c.initial-1)],['净收益',f(s.net)],['最大回撤',pct(s.max_dd)],['已平局数',a.n||0],['胜率',pct(d.win)],['盈亏比',f(d.ratio)],['原始平均 R',d.rvals.length?f(d.rvals.reduce((x,y)=>x+y,0)/d.rvals.length):'—']]);
  const b=metrics([['初始资金',f(c.initial)],['可用余额¹',f(eq-gross)],['虚拟持仓',pos],['仓位比例',eq>0?pct(gross/eq):'—'],['模拟杠杆', '1 ×'],['占用保证金¹',f(gross)],['已实现毛盈亏',f(s.realized)],['未实现盈亏',f(s.unrealized)],['手续费',f(s.fees,4)],['滑点成本',f(s.slippage,4)],['资金费支付',f(s.funding,4)],['资金费待核',a.missing||0]]);
  $('balance').innerHTML=h+(tab===0?b+'<p>¹ 按 1 倍名义价值计算保证金，可用余额为总资产减占用。滑点已计入成交价。每笔按可用模型的固定 10% 名义规则记账，无真实杠杆。</p>':'')+curve(d.points)+
  '<article><h2>完整交易与信号记录 · UTC</h2>'+table('时间|品种|局号|动作 / 结果|成交量 @ 价格|原 R|独立净损益|净值|数据',rows.map(r=>[date(r.at/1000),esc(r.market?.[1]),esc(r.episode),esc(actions[r.action]||r.note||'结算'),r.legs.filter(x=>x.leg).map(x=>f(x.qty,6)+' @ '+f(x.price,6)).join('<br>')||'—',f(r.R),f(r.legs.find(x=>'trade_net'in x)?.trade_net),f(r.equity),detail('展开',r)]))+
@@ -134,6 +143,7 @@ function progress(){
  opened.forEach(id=>{if($(id))$(id).open=true})
 }
 async function act(a,id){
+ if(a==='run'){status(await api('live',{cmd:id}));return}
  if(a==='tab')return go(id);
  if(a==='see'){account=id;tradePage=0;return go(4)}
  if(a==='refresh')return go(tab);
@@ -174,7 +184,7 @@ async function act(a,id){
  return go(tab);
 }
 document.addEventListener('click',async e=>{
- const b=e.target.closest('button[data-action]');if(!b||!b.closest('#lab,#labnav'))return;
+ const b=e.target.closest('button[data-action]');if(!b||!b.closest('#lab,#labnav,#liveOps'))return;
  b.disabled=true;try{await act(b.dataset.action,b.dataset.id)}catch(e){flash(e.message)}finally{b.disabled=false}
 });
 view.onchange=e=>{
@@ -189,8 +199,10 @@ async function poll(){
  try{
    status(await api('progress'));
    if([2,5].includes(tab)&&$('jobs')){state=await api('status');progress()}
+   if(tab===0)await home();
    if(tab===0&&$('acc')&&++round%5===0&&!document.querySelector('#balance details[open]'))await balances()
  }catch(e){$('phasebar').textContent='等待服务连接 · '+e.message}finally{polling=false}
 }
-nav();poll();setInterval(poll,1800);
+$('liveOps').innerHTML='<span>前瞻 AI</span>'+['开始','暂停','继续','停止'].map(x=>btn('run',x,'',x)).join('');
+go(0).catch(e=>flash(e.message));poll();setInterval(poll,1800);
 })();

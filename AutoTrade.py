@@ -22,7 +22,7 @@ def main():
     app.setStyleSheet('QDialog,QMenu,QMenuBar,QMessageBox,QPlainTextEdit{background:#101c29;color:#edf5ff} QLabel,QPushButton,QComboBox,QLineEdit{color:#eaf1f8;font-size:14px;padding:6px} QLineEdit,QComboBox,QPushButton{background:#1c3042;border:1px solid #375168;border-radius:4px} QPushButton:hover,QMenu::item:selected{background:#137765} QMenu::item{padding:7px 18px}')
     lock=QLockFile(str(home/'instance.lock'))
     lock.setStaleLockTime(0)
-    if not lock.tryLock():
+    if not lock.tryLock(0):
         QMessageBox.information(None,'AutoTrade','程序已运行，请查看任务栏或系统托盘。')
         return 1
     from logging.handlers import RotatingFileHandler
@@ -220,9 +220,11 @@ def main():
         def check(v):
             if v:
                 result['ui']=True
-                view.grab().save(str(Path.cwd()/'desktop-smoke.png'))
-                finish()
+                QTimer.singleShot(1400,capture)
             elif not win.exiting:QTimer.singleShot(400,probe)
+        def capture():
+            win.grab().save(str(Path.cwd()/'desktop-smoke.png'))
+            finish()
         def probe():
             page.runJavaScript("document.querySelectorAll('#labnav button').length===7 && !!document.querySelector('#acc') && !!window.LightweightCharts && !!document.querySelector('#homeMeter b')",check)
         view.loadFinished.connect(lambda ok:probe() if ok else None)

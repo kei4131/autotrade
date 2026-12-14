@@ -26,3 +26,18 @@
 #flash{position:fixed;left:50%;bottom:32px;transform:translateX(-50%);padding:14px 24px;border:1px solid #417778;background:#132936;border-radius:10px;z-index:9999}
 @media(max-width:900px){#lab .cols{display:block}#labnav,#phasebar{padding:0 8px;gap:6px}#lab article{padding:14px}}
 body:has(#lab:not([hidden])) .app{visibility:hidden}
+#homeMeter{border-block:1px solid #294051;padding:14px 0;color:#abc1cf;margin-bottom:21px!important}
+#homeMeter span{font-size:13px;border-left:1px solid #344657;padding-left:14px}
+#liveOps{position:absolute;right:14px;top:57px;z-index:6;background:#080e19;color:#9cb2c4;font-size:12px}
+#liveOps button{background:#152635;padding:4px 11px;border-radius:5px;margin-left:6px;color:#cfe3e9;cursor:pointer}
+#liveOps button:hover{background:#264154}
+#liveOps button:first-of-type{color:#46e6bc}
+#liveOps button:last-child{color:#ff9387}
+#phasebar{white-space:nowrap;overflow:hidden}
+#liveOps:not([hidden])+#phasebar{padding-right:310px}
+#phasebar>*{overflow:hidden;text-overflow:ellipsis}
+#phasebar>b{flex-shrink:0}
+#lab .metrics{grid-template-columns:repeat(auto-fit,minmax(146px,1fr))}
+#lab .metrics>div{border:none;border-radius:5px;background:#0d1926}
+#labnav strong{letter-spacing:.2px;font-size:19px}
+@media(max-width:1220px){#labnav button{padding:7px 8px}#labnav{gap:4px}#phasebar small:last-child{display:none}}
