@@ -313,9 +313,11 @@ def load_cards(cycle: str, *, directory: Path | None = None) -> list[dict]:
 
 
 audit = lambda data: None
+retrieve_enabled=learn_enabled=True
 
 def save_cards(cards: list[dict]):
     """按周期追加写入，然后检查是否需要压缩。并发安全(加锁)。"""
+    if not learn_enabled: return
     C.CARDS_DIR.mkdir(parents=True, exist_ok=True)
     by_cycle: dict[str, list] = {}
     for c in cards:
@@ -465,6 +467,7 @@ def _overlaps(card: dict, around_time: int | None) -> bool:
 def pick_cards(cycle: str, around_time: int | None = None, market_context: dict | None = None) -> list[dict]:
     """只用已结束的训练局。相似度不看结果；缺失字段不加分，旧卡可兜底。"""
     context = market_context or {}
+    if not retrieve_enabled: return []
     query = features(context)
     pool = []
     with _cards_lock:
@@ -472,7 +475,7 @@ def pick_cards(cycle: str, around_time: int | None = None, market_context: dict 
     for c in cards:
         meta = c['meta']
         start = meta.get('real_time_start', 0)
-        end = meta.get('end_time') or start
+        end = max(meta.get('end_time') or start,meta.get('visible',0))
         if not D.is_train(start) or not D.is_train(end) or _overlaps(c, around_time):
             continue
         if around_time is not None and end >= around_time:
@@ -495,7 +498,7 @@ def _indent(s: str) -> str:
 
 def pick_cards_text(cycle: str, around_time: int | None = None, market_context: dict | None = None) -> str:
     chosen = pick_cards(cycle, around_time, market_context)
-    audit(dict(action="retrieve",cycle=cycle,ids=[c["card_id"] for c in chosen]))
+    audit(dict(action="retrieve",cycle=cycle,cutoff=around_time,enabled=retrieve_enabled,ids=[c["card_id"] for c in chosen]))
     if not chosen:
         return ""
     base, high = C.BASE_TF_LABEL, C.HIGH_TF_LABEL

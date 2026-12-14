@@ -1,4 +1,4 @@
-# EXT-01-C1 ｜ Self-Evolving Trader Windows 研究版
+# EXT-01-C2 ｜ Self-Evolving Trader Windows 研究版
 
 适用 Windows 10/11 x64 和 CPython 3.11 x64。首次使用请先看 [使用说明](使用说明.md)。完整解压，在普通用户可写目录依次双击「安装依赖.bat」「启动模拟盘.bat」。打开 http://127.0.0.1:8777/ ，在设置中先锁定虚拟资金，再保存并测试自选模型，点击顶部 AI 继续。测试也可能产生模型费用。停止时双击「停止模拟盘.bat」。
 

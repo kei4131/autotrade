@@ -7,6 +7,7 @@ import functools
 import pandas as pd
 from . import config as C
 from . import data as D
+seed_enabled=True
 
 
 @functools.lru_cache(maxsize=16)
@@ -104,7 +105,7 @@ def build_plan_prompt(warmup: pd.DataFrame, min_gap: float = 0.0,
     base, high = C.BASE_TF_LABEL, C.HIGH_TF_LABEL
     system = (PLAN_SYSTEM.replace("H1", high).replace("M15", base)
               .replace("{MIN_TP1_ATR}", f"{C.MIN_TP1_ATR:g}")
-              + "\n\n【全部参考资料（五个周期都在里面，自己判断是哪个）】\n" + all_seed())
+              + (("\n\n【全部参考资料（五个周期都在里面，自己判断是哪个）】\n" + all_seed()) if seed_enabled else ""))
     m15_close = int(warmup["time"].iloc[-1]) + C.BASE_TF_SEC
     h1 = h1_text(m15_close)
     parts = []
@@ -190,7 +191,7 @@ def build_decide_prompt(ctx: pd.DataFrame, state_text: str, cycle: str,
     base, high = C.BASE_TF_LABEL, C.HIGH_TF_LABEL
     system = (DECIDE_SYSTEM.replace("H1", high).replace("M15", base)
               .replace("{MIN_TP1_ATR}", f"{C.MIN_TP1_ATR:g}")
-              + "\n\n【全部参考资料（五个周期都在，自己判断当前是哪个）】\n" + all_seed())
+              + (("\n\n【全部参考资料（五个周期都在，自己判断当前是哪个）】\n" + all_seed()) if seed_enabled else ""))
     parts = []
     if min_tp1_pts > 0:
         # 程序已算好 TP1 最小点距，直接告诉 AI。

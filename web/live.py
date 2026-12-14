@@ -904,10 +904,16 @@ class LiveEngine:
             try:
                 new_cards = CARDS.extract_cards_from_episode(d, df)
                 for c in new_cards:
+                    c["origin"]="前瞻"
+                    c["meta"]["visible"]=int(time.time())
                     c["symbol"] = self.symbol
                     c['source'], c['interval'] = self.source, self.interval
                 # 实盘卡和回测卡写进同一个卡库 knowledge/cards/（不再分 cards_live）
-                CARDS.save_cards(new_cards)
+                self._set_busy(True,"生成经验卡")
+                try:
+                    CARDS.save_cards(new_cards)
+                finally:
+                    self._set_busy(False)
             except Exception as exc:
                 raise RuntimeError(f'经验卡写入失败，保留原局重试：{exc}') from exc
         with self.lock:

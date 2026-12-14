@@ -60,6 +60,7 @@
 
   let last = performance.now(), running = true;
   function frame(now) {
+    if (running && (now-last<64 || document.getElementById("lab")?.hidden===false)) {requestAnimationFrame(frame);return;}
     if (!running) return;
     const dt = Math.min(48, now - last); last = now;
     mouse.x += (mouse.tx - mouse.x) * .05; mouse.y += (mouse.ty - mouse.y) * .05;

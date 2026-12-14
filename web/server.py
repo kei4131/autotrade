@@ -27,15 +27,23 @@ RUN_ID = uuid4().hex
 
 app = FastAPI(title="Self-Evolving Trader Live")
 manager = None
-symbol, interval, source = saved_market()
-engine = LiveEngine(symbol, interval, source=source)
+import workspace2 as ws
+from web import live,lab
+ws.bind(ws.live_id())
+settings=live.SETTINGS_FILE
+if ws.active!='default':
+    live.LIVE_EP_DIR=ws.ACCOUNTS/ws.active/'episodes'
+    settings=ws.ACCOUNTS/ws.active/'market.json'
+symbol, interval, source = saved_market(settings)
+engine = LiveEngine(symbol, interval, source=source,settings_path=settings)
 engine.paused = True
 from accounting import Book
 from sim import llm,cards
-book = Book(ROOT/'research')
+book = Book(ws.bookdir(ws.active))
 engine.book=book
-llm.record=lambda x:book.event('model',x)
-cards.audit=lambda data:book.event('evolution',data)
+llm.record=lambda x:lab.record(book,x)
+cards.audit=lambda data:(book.event('evolution',data),ws.trace_live(data))
+lab.install(app,engine)
 
 @app.middleware('http')
 async def local(req: Request, call_next):
@@ -57,6 +65,7 @@ def _start():
 
 @app.on_event('shutdown')
 def _stop():
+    lab.stop_jobs()
     (manager or engine).stop()
 
 
