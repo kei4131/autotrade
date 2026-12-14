@@ -95,7 +95,7 @@ class Book:
             self.root.mkdir(parents=True,exist_ok=True)
             cfg=dict(run=uuid.uuid4().hex,account='paper',market='single-active',kind='linear',
                      start=now(),initial=str(initial),fee_bps=str(fee),delay=0,max_age=60000,
-                     participation='1',step='0.00000001',tick='0.00000001',base=BASE,build='C1',
+                     participation='1',step='0.00000001',tick='0.00000001',base=BASE,build='AutoTrade-C3',
                      parameters=dict(fraction='0.1',slip=str(slip)),model='per-request')
             from ledger import initial as validate,amount
             validate(cfg)

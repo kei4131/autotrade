@@ -28,3 +28,26 @@ jobs:
             smoke-error.txt
           retention-days: 7
           if-no-files-found: warn
+  candidate:
+    needs: build
+    if: github.ref == 'refs/heads/development/c3' && startsWith(github.event.head_commit.message, '[candidate]') && github.event.repository.private == false
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AutoTrade-C3-Windows-x64
+          path: release
+      - name: Verify and publish tested prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          Set-Location release
+          Get-Content SHA256SUMS | ForEach-Object {
+            $sha,$name = $_ -split '  ',2
+            if ((Get-FileHash $name).Hash -ne $sha) { throw "Digest mismatch" }
+          }
+          $files = @(Get-ChildItem -File | ForEach-Object { $_.Name })
+          gh release create "c3-rc-$env:GITHUB_RUN_NUMBER" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --title "AutoTrade C3 · Windows x64 测试候选 $env:GITHUB_RUN_NUMBER" --notes "纯模拟研究版。下载便携 ZIP 全部解压并启动 AutoTrade.exe。模型服务由用户选择，可能收费。未签名，待用户本机体验及审查。对应源码请见下方 Source code。" @files

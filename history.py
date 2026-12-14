@@ -213,6 +213,7 @@ class Study:
             llm.chat=self.request
             llm.record=self.record
             for k,v in j['rules'].items(): setattr(C,k,v)
+            self.check()
             self.load()
             for g in j['groups']:
                 b=Book(self.base/g['mode'])

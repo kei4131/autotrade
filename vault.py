@@ -13,8 +13,8 @@ def current(home):
 
 def allowed(k):
     if not k or any(c in k for c in '\\:\0') or any(x in ('','.','..') or x.endswith((' ','.')) or x.upper().split('.')[0] in ('CON','PRN','NUL','AUX') for x in k.split('/')):return False
-    if k in ('research_model.json','web/.live_settings.json','web/.heat_cache.jsonl','welcome.json'):return True
-    return k.startswith(('lab/','research/','data/','episodes_live/','knowledge/cards/','knowledge/cards_live/')) and k.endswith(('.json','.jsonl','.sqlite','.sqlite3','.sqlite-wal','.sqlite3-wal','.csv'))
+    if k in ('research_model.json','web/.live_settings.json','web/.heat_cache.jsonl','web/.heat_spot_cache.jsonl','welcome.json'):return True
+    return k.startswith(('lab/','research/','data/','episodes_live/','knowledge/cards/','knowledge/cards_live/')) and k.endswith(('.json','.jsonl','.json.gz','.sqlite','.sqlite3','.sqlite-wal','.sqlite3-wal','.csv'))
 
 def records(src):
     for d in ['lab','research','data','episodes_live','knowledge/cards','knowledge/cards_live','web','research_model.json','welcome.json']:

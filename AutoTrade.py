@@ -42,7 +42,26 @@ def main():
     from web import server as api
     from sim import llm
     engine=api.engine
-    if smoke:engine.start=lambda:None
+    worker_ok=False
+    if smoke:
+        engine.start=lambda:None
+        # No remote calls or credentials. Require a frozen child to see the pause marker.
+        from worker import study
+        k=api.ws.uid()
+        probe_dir=api.ws.JOBS/k
+        api.ws.write(probe_dir/'info.json',dict(id=k,rules={},status='待启动'))
+        api.ws.write(probe_dir/'cmd.json','暂停')
+        child=mp.get_context('spawn').Process(target=study,args=(k,''),daemon=True)
+        child.start()
+        child.join(40)
+        if child.is_alive():
+            child.terminate()
+            child.join()
+        worker_ok=child.exitcode==0 and api.ws.read(probe_dir/'info.json')['status']=='已暂停'
+        import shutil
+        shutil.rmtree(probe_dir)
+        if not worker_ok:raise RuntimeError('模拟训练进程未正常返回')
+        if QLockFile(str(home/'instance.lock')).tryLock(0):raise RuntimeError('单实例检测失败')
     sock=socket.socket()
     sock.bind(('127.0.0.1',0))
     api.PORT=sock.getsockname()[1]
@@ -254,9 +273,12 @@ def main():
         except Exception:
             QMessageBox.critical(None,mode,'处理失败。请检查数据完整性、空间和权限，原目录保留。')
     if smoke:
-        result.update(shutdown=not thread.is_alive(),backend=server.started,tray_available=tray.isSystemTrayAvailable())
+        with socket.socket() as test:
+            test.settimeout(2)
+            closed=test.connect_ex(('127.0.0.1',api.PORT))!=0
+        result.update(worker=worker_ok,lock=True,shutdown=not thread.is_alive() and closed,backend=server.started,tray_available=tray.isSystemTrayAvailable())
         Path('desktop-smoke.json').write_text(json.dumps(result))
-        return 0 if result.get('ui') and result['backend'] else 2
+        return 0 if result.get('ui') and result['backend'] and result['shutdown'] else 2
     return 0
 if __name__=='__main__':
     for stream in ('stdout','stderr'):

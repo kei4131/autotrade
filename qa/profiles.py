@@ -10,9 +10,12 @@ def run():
     b.setup('17000','10','2')
     b.j.close()
     (src/'private.env').write_text('exclude')
+    (src/'episodes_live').mkdir()
+    (src/'episodes_live/.active.json.gz').write_bytes(b'checkpoint')
     vault.backup(src,a/'backup.zip')
     vault.restore(a,a/'backup.zip')
     other=vault.current(a)
+    assert (other/'episodes_live/.active.json.gz').read_bytes()==b'checkpoint'
     assert other!=src and not (other/'private.env').exists()
     b=Book(other/'research')
     assert float(b.summary()['equity'])==17000

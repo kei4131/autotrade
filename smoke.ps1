@@ -8,5 +8,5 @@ if ($p.ExitCode -ne 0) {
     throw "Native smoke failed"
 }
 $r=Get-Content desktop-smoke.json -Raw | ConvertFrom-Json
-if (!$r.backend -or !$r.ui -or !$r.shutdown -or !(Test-Path desktop-smoke.png)) { throw "Desktop checks incomplete" }
+if (!$r.worker -or !$r.lock -or !$r.backend -or !$r.ui -or !$r.shutdown -or !(Test-Path desktop-smoke.png)) { throw "Desktop checks incomplete" }
 Get-Content desktop-smoke.json
