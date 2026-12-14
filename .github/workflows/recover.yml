@@ -1,0 +1,33 @@
+name: Publish verified C3 build 49318214868
+on:
+  push:
+    branches: [development/c3]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: github.event.repository.private == false && github.event.head_commit.message == '[republish] Publish verified C3 build 49318214868'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AutoTrade-C3-Windows-x64
+          path: incoming
+          github-token: ${{ github.token }}
+          run-id: 49318214868
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $manifest = @(Get-ChildItem incoming -Recurse -File -Filter SHA256SUMS)
+          if ($manifest.Count -ne 1) { throw "Missing manifest" }
+          Set-Location $manifest[0].Directory.FullName
+          $files=@("SHA256SUMS","desktop-smoke.json","desktop-smoke.png","installer-smoke.json","AutoTrade-C3-Windows-x64-Portable.zip","AutoTrade-C3-Windows-x64-Setup.exe")
+          if ((Get-FileHash $files[4]).Hash -ne '16059f862ee8f74e524352c2dfe01586b7248fc50311d34f6e5f40f75473fca5') { throw "Portable mismatch" }
+          if ((Get-FileHash $files[5]).Hash -ne 'd4adf153ec5332c18758be784a3e13495d27c75e0622e49a440aaa8b4280c2f6') { throw "Setup mismatch" }
+          Get-Content SHA256SUMS | ForEach-Object {
+            $sha,$name = $_ -split '  ',2
+            if (($name -notin $files) -or ((Get-FileHash $name).Hash -ne $sha)) { throw "Digest mismatch" }
+          }
+          gh release create c3-rc-3 --repo $env:GITHUB_REPOSITORY --target e08a5fa924d39a68a2764300f75c56d925d8f341 --prerelease --title "AutoTrade C3 · Windows x64 测试候选 3" --notes "纯模拟研究版。下载便携 ZIP 全部解压并启动 AutoTrade.exe。模型服务由用户选择，可能收费。未签名，待用户本机体验及审查。Windows 原生构建 49318214868，源码见下方 Source code。" @files

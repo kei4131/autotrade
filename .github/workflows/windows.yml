@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false
+    if: github.event.repository.private == false && !startsWith(github.event.head_commit.message, '[republish]')
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -44,7 +44,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          Set-Location release
+          Set-Location (Get-ChildItem release -Filter SHA256SUMS -Recurse -File -ErrorAction Stop | Select-Object -First 1).Directory.FullName
           Get-Content SHA256SUMS | ForEach-Object {
             $sha,$name = $_ -split '  ',2
             if ((Get-FileHash $name).Hash -ne $sha) { throw "Digest mismatch" }
