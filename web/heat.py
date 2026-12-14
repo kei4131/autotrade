@@ -24,7 +24,8 @@ from pathlib import Path
 from . import binance_feed as F
 from microstructure.profile import VP_HOURS, _fl, nice_bin, dynamic_profile, vp_calc
 
-CACHE_FILE = Path(__file__).resolve().parent / ".heat_cache.jsonl"   # 挂单分钟桶存盘（已 gitignore）
+from sim.config import ROOT as USER_DIR
+CACHE_FILE = USER_DIR / "web" / ".heat_cache.jsonl"   # 挂单分钟桶存盘（已 gitignore）
 
 DEPTH_SEC = 10            # 取挂单快照的间隔（秒）
 KLINE_SEC = 30            # 刷新 1 分钟 K 线的间隔（秒）

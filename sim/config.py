@@ -4,7 +4,10 @@ import datetime as _dt
 import json
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+import os
+CODE = Path(__file__).resolve().parent.parent
+ROOT = Path(os.environ.get("AUTOTRADE_PROFILE", CODE))
+(ROOT/"web").mkdir(parents=True, exist_ok=True)
 
 # 同时监控多个市场：仅在这里改为 True 后重启服务。每路都可能产生模型费用。
 MULTI_MARKET_ENABLED = False
@@ -13,7 +16,7 @@ MULTI_MARKET_ENABLED = False
 TICK_PRICE_SCALE = 100.0        # tick 里的 bid_p/ask_p 要除以这个数
 
 # 产物路径
-SEED_DIR = ROOT / "knowledge" / "seed"
+SEED_DIR = CODE / "knowledge" / "seed"
 CARDS_DIR = ROOT / "knowledge" / "cards"
 EPISODES_DIR = ROOT / "episodes"
 EPISODES_CSV = ROOT / "episodes.csv"

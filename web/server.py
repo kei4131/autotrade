@@ -47,7 +47,7 @@ lab.install(app,engine)
 
 @app.middleware('http')
 async def local(req: Request, call_next):
-    if req.headers.get('host') not in ('127.0.0.1:8777','localhost:8777'):
+    if req.headers.get('host') not in (f'127.0.0.1:{PORT}',f'localhost:{PORT}'):
         return JSONResponse({'error':'local only'},403)
     if req.method!='GET' and req.headers.get('origin')!='http://'+req.headers['host']:
         return JSONResponse({'error':'same origin required'},403)

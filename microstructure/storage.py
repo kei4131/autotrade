@@ -8,7 +8,8 @@ import os
 from pathlib import Path
 import sqlite3
 
-_DEFAULT = Path(__file__).resolve().parents[1] / 'data' / 'market_snapshots.sqlite3'
+from sim.config import ROOT as USER_DIR
+_DEFAULT = USER_DIR / 'data' / 'market_snapshots.sqlite3'
 BAR_COLUMNS = ['time', 'open', 'high', 'low', 'close', 'tick_volume',
                'taker_buy_volume', 'trade_count', 'available_ms']
 

@@ -15,7 +15,8 @@ from microstructure.symbols import resolve
 BASE = 'https://fapi.binance.com'
 EOPT = 'https://eapi.binance.com'
 _client = httpx.Client(timeout=5)
-_HISTORY = Path(__file__).resolve().parents[1] / 'episodes_live' / 'derivatives.sqlite3'
+from sim.config import ROOT as USER_DIR
+_HISTORY = USER_DIR / 'episodes_live' / 'derivatives.sqlite3'
 _SUPPORTED = ['5m', '15m', '30m', '1h', '2h', '4h', '6h', '12h', '1d']
 _CACHE = {}
 _TTL = 60.0

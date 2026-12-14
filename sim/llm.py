@@ -9,6 +9,7 @@ from .config import ROOT
 
 _file=ROOT/'research_model.json'
 _lock=threading.RLock()
+stopped=False
 _key=''
 _settings=dict(base='',model='',timeout=90,limit=0,input_price=0.,output_price=0.)
 if _file.exists():
@@ -48,6 +49,7 @@ def chat(system,user,max_tokens=2048,temperature=.7,*,diagnostics=None,on_piece=
     with _lock:
         if not ready():
             raise RuntimeError('请在设置中保存模型与本次运行的 Key')
+        if stopped and purpose!="test":raise RuntimeError("已停止前瞻任务")
         cfg=_settings
         if cfg['limit'] and _usage['calls']>=cfg['limit']:
             raise RuntimeError('本次服务启动的调用预算已用完')

@@ -39,7 +39,7 @@ POLL_SEC = 1.5
 MAX_CATCHUP = 8          # 较长积压仅补算已有订单，不追发过期信号
 
 
-SETTINGS_FILE = Path(__file__).resolve().parent / ".live_settings.json"   # 设置页的值存盘（已 gitignore）
+SETTINGS_FILE = ROOT / "web" / ".live_settings.json"   # 设置页的值存盘（已 gitignore）
 
 
 _LOG = logging.getLogger(__name__)
@@ -1004,6 +1004,7 @@ class LiveEngine:
             return True
         self.error = ''
         self.ai_error = ""
+        LLM.stopped=False
         self.paused = not self.paused
         return self.paused
 

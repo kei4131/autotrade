@@ -1,5 +1,5 @@
 """Research API: the trading engine remains the C1 single-market runner."""
-import sys,subprocess,sqlite3,contextlib
+import multiprocessing,sqlite3,contextlib
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from workspace2 import *
@@ -20,7 +20,7 @@ def record(book,x):
     book.event('model',x)
 
 def alive():
-    return proc is not None and proc.poll() is None
+    return proc is not None and proc.is_alive()
 
 def start(j):
     global proc,running
@@ -32,18 +32,22 @@ def start(j):
     j.update(status='准备数据',error='')
     write(root/'info.json',j)
     running=j['id']
-    proc=subprocess.Popen([sys.executable,'-I','-B','-X','utf8',str(C.ROOT/'history.py'),running],
-                         cwd=C.ROOT,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    proc.stdin.write(json.dumps(llm._key).encode()+b'\n')
-    proc.stdin.close()
+    from worker import study
+    proc=multiprocessing.get_context("spawn").Process(target=study,args=(running,llm._key),daemon=True)
+    proc.start()
+
+def halt(engine):
+    engine.paused=True
+    llm.stopped=True
+    if alive(): write(JOBS/running/'cmd.json','暂停')
 
 def stop_jobs():
     if alive():
         write(JOBS/running/'cmd.json','暂停')
-        try: proc.wait(20)
-        except subprocess.TimeoutExpired:
+        proc.join(20)
+        if proc.is_alive():
             proc.terminate()
-            proc.wait()
+            proc.join()
 
 def progress(engine):
     now=time.time()
@@ -52,7 +56,8 @@ def progress(engine):
     o=r.state.pending if r else None
     err=engine.error or getattr(engine,'ai_error','')
     reason=''
-    if err: name,reason='异常及恢复',err
+    if getattr(llm,'stopped',False): name,reason='已停止','保留模拟持仓与检查点，开始后恢复'
+    elif err: name,reason='异常及恢复',err
     elif engine.paused: name,reason='等待启动','已暂停，配置模型后点击顶部 AI 继续'
     elif engine.m15 is None: name,reason='等待行情','正在读取已收盘主周期与大周期'
     elif engine.ai_task=='生成经验卡': name='生成经验卡'
@@ -114,6 +119,19 @@ def account(key):
 
 def dispatch(engine,action,b):
     key=b.get('id','')
+    if action=='live':
+        cmd=b['cmd']
+        if cmd=='全部停止':halt(engine)
+        elif cmd in ('开始','继续'):
+            valid(llm.ready(),'请先在设置中保存本次密钥')
+            llm.stopped=False
+            if engine.paused:engine.toggle_pause()
+        elif cmd in ('暂停','停止'):
+            engine.paused=True
+            llm.stopped=cmd=='停止'
+        return progress(engine)
+    if action=='home':
+        return dict(usage=llm.model_config()['usage'],cards=len(rows(live_id())),active=alive(),phase=progress(engine))
     if action=='status':
         jobs=objects(JOBS)
         for j in jobs:
