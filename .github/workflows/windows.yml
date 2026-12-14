@@ -1,0 +1,30 @@
+name: Windows desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: [development/c3]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.event.repository.private == false
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.9'
+          architecture: x64
+      - name: Test, freeze and run AutoTrade
+        shell: pwsh
+        run: ./build_windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AutoTrade-C3-Windows-x64
+          path: |
+            release/*
+            smoke-error.txt
+          retention-days: 7
+          if-no-files-found: warn
