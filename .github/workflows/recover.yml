@@ -1,13 +1,13 @@
-name: Publish verified C3 build 49318214868
+name: Distribute verified C3 build 49318214868
 on:
   push:
     branches: [development/c3]
 permissions:
-  contents: write
+  contents: read
   actions: read
 jobs:
   release:
-    if: github.event.repository.private == false && github.event.head_commit.message == '[republish] Publish verified C3 build 49318214868'
+    if: github.event.repository.private == false && github.event.head_commit.message == '[republish] Distribute verified C3 build 49318214868'
     runs-on: windows-2022
     steps:
       - uses: actions/download-artifact@v4
@@ -17,8 +17,6 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 49318214868
       - shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           $manifest = @(Get-ChildItem incoming -Recurse -File -Filter SHA256SUMS)
           if ($manifest.Count -ne 1) { throw "Missing manifest" }
@@ -30,4 +28,28 @@ jobs:
             $sha,$name = $_ -split '  ',2
             if (($name -notin $files) -or ((Get-FileHash $name).Hash -ne $sha)) { throw "Digest mismatch" }
           }
-          gh release create c3-rc-3 --repo $env:GITHUB_REPOSITORY --target e08a5fa924d39a68a2764300f75c56d925d8f341 --prerelease --title "AutoTrade C3 · Windows x64 测试候选 3" --notes "纯模拟研究版。下载便携 ZIP 全部解压并启动 AutoTrade.exe。模型服务由用户选择，可能收费。未签名，待用户本机体验及审查。Windows 原生构建 49318214868，源码见下方 Source code。" @files
+          Copy-Item $files[4] "$env:GITHUB_WORKSPACE/AutoTrade-C3-Windows-x64-Portable.zip"
+          Copy-Item $files[5] "$env:GITHUB_WORKSPACE/AutoTrade-C3-Windows-x64-Setup.exe"
+          Copy-Item SHA256SUMS,*.json,*.png $env:GITHUB_WORKSPACE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoTrade-C3-Portable
+          path: AutoTrade-C3-Windows-x64-Portable.zip
+          compression-level: 0
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoTrade-C3-Setup
+          path: AutoTrade-C3-Windows-x64-Setup.exe
+          compression-level: 0
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Native-evidence
+          path: |
+            SHA256SUMS
+            *.json
+            *.png
+          retention-days: 90
