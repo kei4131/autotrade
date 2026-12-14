@@ -1,1 +1,2 @@
 C3 桌面进程与数据模块已实现，待联调。已确认远端 C2 aeb46f6cf8369e805f9fbab389d6b42753b00d37
+Windows 第一次运行 49317282028，发现 Windows asyncio 使用本机回环 socketpair，调整测试隔离只允许回环。Linux Qt 与打包版冒烟通过。前次远端 63af2d75b379f6c0274dbd5b59755aebe9223ebc

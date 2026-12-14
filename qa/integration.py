@@ -83,6 +83,10 @@ def test():
         if p.is_file() and p.suffix in ('.sqlite','.json','.jsonl','.log'):
             assert key.encode() not in p.read_bytes()
     print('E2E OK')
+native_connect=socket.socket.connect
+def loopback(sock,addr):
+    if isinstance(addr,tuple) and addr[0] in ('127.0.0.1','::1'):return native_connect(sock,addr)
+    raise RuntimeError('offline')
 if __name__=='__main__':
-    with patch.object(llm.httpx.Client,'post',post),patch.object(socket.socket,'connect',side_effect=RuntimeError('offline')):
+    with patch.object(llm.httpx.Client,'post',post),patch.object(socket.socket,'connect',loopback):
         test()

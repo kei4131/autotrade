@@ -8,9 +8,9 @@ from sim.engine import EpisodeState,Position
 from web import binance_feed
 from sim import cards,llm
 import copy
-from integration import test,post
+from integration import test,post,loopback
 import socket
-with patch.object(llm.httpx.Client,'post',post),patch.object(socket.socket,'connect',side_effect=RuntimeError('offline')):
+with patch.object(llm.httpx.Client,'post',post),patch.object(socket.socket,'connect',loopback):
     test()
     from web import server
     server.book=Book("research")
