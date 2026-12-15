@@ -30,7 +30,11 @@ async function home(){
 }
 function status(s){
  const d=s.trade;
- $('phasebar').innerHTML='<b>'+esc(s.phase)+' · '+s.seconds+' 秒</b><span title="'+esc(s.reason)+'">'+esc(s.reason||'监测中')+'</span><small>上次模型成功 UTC '+date(s.success)+'</small><small>最近一局 '+(d?esc(d.outcome)+' '+f(d.R)+' R':'—')+'</small>';
+ const el=$('phasebar');
+ if(el.childElementCount!==4)el.innerHTML='<b></b><span></span><small></small><small></small>';
+ const values=[s.phase+' · '+s.seconds+' 秒',s.reason||'监测中','上次模型成功 UTC '+date(s.success),'最近一局 '+(d?d.outcome+' '+f(d.R)+' R':'—')];
+ values.forEach((v,i)=>{if(el.children[i].textContent!==v)el.children[i].textContent=v});
+ el.children[1].title=s.reason||'';
 }
 function nav(){
  $('labnav').innerHTML='<strong>AutoTrade</strong>'+pages.map((x,i)=>btn('tab',x,i===tab?'on':'',i)).join('')+'<small>● 纯模拟</small>';

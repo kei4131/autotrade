@@ -14,26 +14,15 @@ Invoke-Checked $py @('-m','pip','check')
 Invoke-Checked $py @('qa/run.py')
 Invoke-Checked $py @('-m','PyInstaller','--noconfirm','--clean','AutoTrade.spec')
 Invoke-Checked $py @('qa/notices.py')
-Copy-Item docs/*.txt,docs/NOTICES.md,CHANGELOG.md,KNOWN_LIMITATIONS.md dist/AutoTrade
+Copy-Item docs/*.txt,docs/NOTICES.md,docs/R01.md,CHANGELOG.md,KNOWN_LIMITATIONS.md dist/AutoTrade
 $licenseFile=Join-Path (python -c "import sys;print(sys.base_prefix)") "LICENSE.txt"
 if (Test-Path $licenseFile) { Copy-Item $licenseFile dist/AutoTrade/licenses/Python.txt }
 Copy-Item LICENSE,APACHE-2.0.txt,README.md,docs\QUICKSTART.md dist\AutoTrade
 New-Item -Type Directory -Force release | Out-Null
 & .\smoke.ps1
 Copy-Item desktop-smoke.* release
-$portable="release\AutoTrade-C3-Windows-x64-Portable.zip"
+$portable="release\AutoTrade-C3-R01-Windows-x64-Portable.zip"
 Invoke-Checked $py @('qa/portable.py',$portable)
-$iscc="${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-if (Test-Path $iscc) {
-    Invoke-Checked $iscc @('AutoTrade.iss')
-    if ($env:GITHUB_ACTIONS -eq "true") {
-        $tmp=Join-Path $env:RUNNER_TEMP "AutoTradeValidation"
-        $setup=Start-Process -FilePath ".\release\AutoTrade-C3-Windows-x64-Setup.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$tmp`"" -PassThru -Wait
-        if ($setup.ExitCode -ne 0) { throw "Install failed" }
-        & .\smoke.ps1 -Exe (Join-Path $tmp "AutoTrade.exe")
-        Copy-Item desktop-smoke.json release/installer-smoke.json
-    }
-} else { Write-Warning "Inno Setup 6 absent; portable only" }
 Get-ChildItem release -File | Where-Object Name -ne SHA256SUMS | ForEach-Object {
     (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower()+"  "+$_.Name
 } | Set-Content -Encoding ascii release\SHA256SUMS
@@ -42,5 +31,8 @@ if ($env:GITHUB_ACTIONS -eq "true") {
     $testdir=Join-Path $env:RUNNER_TEMP "PortableValidation"
     New-Item -ItemType Directory -Force $testdir | Out-Null
     Invoke-Checked $py @('qa/portable.py',$portable,$testdir)
-    & .\smoke.ps1 -Exe (Join-Path $testdir 'AutoTrade\AutoTrade.exe')
+    $exe=Join-Path $testdir 'AutoTrade\AutoTrade.exe'
+    & .\smoke.ps1 -Exe $exe
+    & .\soak.ps1 -Exe $exe -Seconds 605
+    & .\soak.ps1 -Exe $exe -Seconds 48 -Software
 }

@@ -16,6 +16,13 @@ def main():
     smoke='--smoke' in sys.argv
     home=Path(tempfile.mkdtemp()) if smoke else Path(os.getenv('LOCALAPPDATA',Path.home()/'.local/share'))/'AutoTrade'
     home.mkdir(exist_ok=True,parents=True)
+    compat=home/'software-rendering'
+    software='--software' in sys.argv or compat.is_file()
+    if software:
+        from PySide6.QtCore import Qt
+        QApplication.setAttribute(Qt.AA_UseSoftwareOpenGL)
+        os.environ['QTWEBENGINE_CHROMIUM_FLAGS']=os.getenv('QTWEBENGINE_CHROMIUM_FLAGS','')+' --disable-gpu --disable-gpu-compositing'
+    soak=smoke and '--soak' in sys.argv
     app=QApplication(['AutoTrade'])
     app.setApplicationName('AutoTrade')
     app.setStyle('Fusion')
@@ -62,6 +69,9 @@ def main():
         shutil.rmtree(probe_dir)
         if not worker_ok:raise RuntimeError('模拟训练进程未正常返回')
         if QLockFile(str(home/'instance.lock')).tryLock(0):raise RuntimeError('单实例检测失败')
+    if soak:
+        import render_check
+        tick=render_check.feed(engine)
     sock=socket.socket()
     sock.bind(('127.0.0.1',0))
     api.PORT=sock.getsockname()[1]
@@ -139,6 +149,23 @@ def main():
     profile=QWebEngineProfile(win)
     page=Page(profile,view)
     view.setPage(page)
+    events=dict(loads=0,crashes=0,software=software)
+    def loaded():
+        events['loads']+=1
+        logger.info('页面加载 %s',events)
+    def crashed(status,code):
+        events['crashes']+=1
+        logger.error('渲染进程异常 %s %s',status,code)
+    view.loadStarted.connect(loaded)
+    page.renderProcessTerminated.connect(crashed)
+    gpujs="""(()=>{const g=document.createElement('canvas').getContext('webgl');if(!g)return 'WebGL unavailable';const ext=g.getExtension('WEBGL_debug_renderer_info');return String(g.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:g.RENDERER)).slice(0,160)})()"""
+    def renderer(v):
+        events['renderer']=v
+        logger.info('渲染检测 %s',v)
+    view.loadFinished.connect(lambda ok:page.runJavaScript(gpujs,renderer) if ok else logger.warning('页面未加载'))
+    diag=QTimer(win)
+    diag.timeout.connect(lambda:page.runJavaScript('JSON.stringify(window.renderStats)',lambda s:logger.info('绘制统计 %s',s)))
+    diag.start(30000)
     win.setCentralWidget(view)
     def download(item):
         if item.downloadFileName().lower().endswith('.json'):
@@ -199,6 +226,14 @@ def main():
     data.addAction('迁移 C1 / C2 数据',lambda:transfer('迁移'))
     data.addAction('打开用户数据目录',lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(home))))
     win.menuBar().addAction('运行日志',logs)
+    mode=win.menuBar().addAction('软件渲染兼容模式')
+    mode.setCheckable(True)
+    mode.setChecked(software)
+    def change_mode(on):
+        if on:compat.touch()
+        else:compat.unlink(missing_ok=True)
+        QMessageBox.information(win,'渲染方式','设置已保存，请完全退出并重新启动后生效。')
+    mode.triggered.connect(change_mode)
     win.menuBar().addAction('停止全部任务',halt)
     win.menuBar().addAction('完全退出',finish)
     if os.name=='nt' and getattr(sys,'frozen',False) and not smoke:
@@ -235,7 +270,9 @@ def main():
     timer.timeout.connect(monitor)
     timer.start(1800)
     result={}
-    if smoke:
+    if soak:
+        render_check.run(win,page,tick,result,finish,events,int(sys.argv[sys.argv.index('--soak')+1]))
+    elif smoke:
         def check(v):
             if v:
                 result['ui']=True

@@ -3,6 +3,17 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
+  const stats = window.renderStats = {charts:0, resets:0, states:0, full:0, ticks:0, heat:0, overlays:0, streams:0, reconnects:0, failures:0, errors:0, layouts:0, sizes:0};
+  addEventListener('error',()=>stats.errors++);
+  addEventListener('unhandledrejection',()=>stats.errors++);
+  new ResizeObserver(()=>stats.sizes++).observe($('m15Chart'));
+  if (PerformanceObserver.supportedEntryTypes.includes('layout-shift'))
+    new PerformanceObserver(list=>{for(const e of list.getEntries()) if(!e.hadRecentInput)stats.layouts++}).observe({type:'layout-shift'});
+  const text=(id,s)=>{const el=$(id);if(el.textContent!==String(s)) el.textContent=s};
+  function panel(id,html){
+    const el=$(id);
+    if(el.__last!==html){el.innerHTML=html;el.__last=html}
+  }
   const LW = window.LightweightCharts;
   const CSS = getComputedStyle(document.documentElement);
   const col = n => CSS.getPropertyValue(n).trim();
@@ -25,6 +36,7 @@
 
   /* ---------------- 图表 ---------------- */
   function makeChart(el, opts = {}) {
+    stats.charts++;
     return LW.createChart(el, Object.assign({
       autoSize: true,
       layout: { background: { type: "solid", color: "transparent" }, textColor: "#7a8a9e",
@@ -79,7 +91,7 @@
     h1v.applyOptions({ visible: vol });
     renderSubBars();
     $("h1Title").textContent = vol ? "成交量" : "大方向";
-    $("highTag").textContent = vol ? baseTagTxt : highTagTxt;
+    text("highTag",vol ? baseTagTxt : highTagTxt);
     const r = vol ? m15.timeScale().getVisibleLogicalRange()
                   : (lastH1Len ? { from: lastH1Len - 120, to: lastH1Len + 8 } : null);
     if (r) h1.timeScale().setVisibleLogicalRange(r);
@@ -90,6 +102,7 @@
   });
   applySubMode();
 
+  let applied="",appliedH="";
   let barTimes = new Set();
   let lastM15Len = 0, lastM15T = 0, firstLoad = true, lastBarT = 0, lastMarket = "";
 
@@ -111,6 +124,7 @@
       if (!res.ok) throw new Error(data.error || '服务未连接');
       if (!signal.aborted && (key === '/api/state' || matchesView(data))) return data;
     } catch (e) {
+      if (!signal.aborted)stats.failures++;
       if (!signal.aborted && key === '/api/state') setAi({ err: '服务未连接' });
     } finally {
       if (pendingReads.get(key) === signal) pendingReads.delete(key);
@@ -134,6 +148,7 @@
     const m = d.m15.map(b => ({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close }));
     const lastT = m.length ? m[m.length - 1].time : 0;
     if (m.length !== lastM15Len || lastT !== lastM15T) {
+      applied=appliedH="";stats.full++;
       m15c.setData(m);
       m15e.setData(d.m15.filter(b => b.ema20 != null).map(b => ({ time: b.time, value: b.ema20 })));
       lastM15Len = m.length; lastM15T = lastT;
@@ -150,13 +165,15 @@
         firstLoad = false;
       }
     }
-    if (d.forming) {
+    if (d.forming && (lastBarT===0 || JSON.stringify(d.forming)!==applied)) {
+      stats.ticks++;applied=JSON.stringify(d.forming);
       m15c.update(d.forming); barTimes.add(d.forming.time);
       lastForming = d.forming;
       if (subMode === "vol") h1v.update(volBar(d.forming));   // 正在走的这根也显示成交量
     }
     lastBarT = Math.max(lastM15T, d.forming ? d.forming.time : 0);
-    if (d.forming_h1) {
+    if (d.forming_h1 && JSON.stringify(d.forming_h1)!==appliedH) {
+      appliedH=JSON.stringify(d.forming_h1);
       lastFormingH1 = d.forming_h1;
       if (subMode === "htf") h1c.update(d.forming_h1);
     }
@@ -206,7 +223,7 @@
       else if (st.action === "filled") ev.push({ t: st.t, type: "fill", text: "成交" });
       else if (st.action === "auto_exit") ev.push({ t: st.t, type: "exit", text: st.outcome || "出场" });
     }
-    chartEvents = ev;
+    chartEvents = ev;content=JSON.stringify([curPlan,ev]);
     const markers = ev.filter(e => barTimes.has(e.t)).map(e => ({
       time: e.t,
       position: e.type === "order" ? (e.side === "buy" ? "belowBar" : "aboveBar") : "aboveBar",
@@ -220,9 +237,16 @@
 
   /* ---------- 覆盖层：区间带 + 事件竖线 ---------- */
   const ov = $("m15Overlay"), octx = ov.getContext("2d");
-  let curPlan = null;
+  let curPlan = null, drawn="", content="";
   function drawOverlay() {
+    requestAnimationFrame(drawOverlay);
+    if(document.hidden || !$('lab').hidden) return;
     const box = ov.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    const key = JSON.stringify([box.width,box.height,dpr,content,
+      curPlan ? [m15c.priceToCoordinate(curPlan.upper),m15c.priceToCoordinate(curPlan.lower)] : null,
+      chartEvents.map(e=>m15.timeScale().timeToCoordinate(e.t)),m15.priceScale("right").width(),m15.timeScale().height()]);
+    if (drawn===key) return;
+    drawn=key;stats.overlays++;
     if (ov.width !== Math.round(box.width * dpr) || ov.height !== Math.round(box.height * dpr)) {
       ov.width = Math.round(box.width * dpr); ov.height = Math.round(box.height * dpr);
     }
@@ -269,7 +293,6 @@
       octx.globalAlpha = 1;
     }
     octx.restore();
-    requestAnimationFrame(drawOverlay);
   }
   requestAnimationFrame(drawOverlay);
 
@@ -333,6 +356,9 @@
         HEAT = { key: d.key, cols: new Map(), last: 0, ver: 0, img: null, ref: d.price || 0 };
         if (since !== 0) return loadHeat();   // 刚才只要了增量，现在要全量
       }
+      const signature=JSON.stringify([d.col_sec,d.step,d.bin,d.cols,d.vp,d.depth]);
+      if(signature===HEAT.signature)return;
+      HEAT.signature=signature;
       HEAT.colSec = d.col_sec; HEAT.step = d.step; HEAT.bin = d.bin;
       for (const c of d.cols) { HEAT.cols.set(c.t, c.c); if (c.t > HEAT.last) HEAT.last = c.t; }
       HEAT.vp = d.vp; HEAT.depth = d.depth;
@@ -345,6 +371,7 @@
 
   function drawHeat() {
     requestAnimationFrame(drawHeat);
+    if(document.hidden || !$('lab').hidden) return;
     const box = hv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
     const W = Math.round(box.width * dpr), H = Math.round(box.height * dpr);
     const ts = m15.timeScale();
@@ -359,7 +386,7 @@
     const f = v => v === null ? "n" : v.toFixed(1);
     const sig = [W, H, on ? HEAT.ver : -1, f(xc), spacing.toFixed(2), f(yA), f(yB), showHeat, showVP].join("|");
     if (sig === heatSig) return;               // 什么都没变就不重画
-    heatSig = sig;
+    stats.heat++;heatSig = sig;
     if (hv.width !== W || hv.height !== H) { hv.width = W; hv.height = H; }
     hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     hctx.clearRect(0, 0, box.width, box.height);
@@ -418,6 +445,7 @@
   const marketKey = s => JSON.stringify([s.source, s.symbol, s.interval]);
 
   function resetView(id) {
+    stats.resets++;
     view.abort(); view = new AbortController();
     stream?.close(); stream = null;
     activeId = id; S = null; lastPrice = null; CFG = {}; cfgLoaded = false;
@@ -428,7 +456,7 @@
     subMode = preference('subMode') === 'htf' ? 'htf' : 'vol';
     showHeat = preference('showHeat') !== '0'; showVP = preference('showVP') !== '0';
     applySubMode();
-    heatSig = ''; hctx.clearRect(0, 0, hv.width, hv.height); octx.clearRect(0, 0, ov.width, ov.height);
+    drawn="";heatSig = ''; hctx.clearRect(0, 0, hv.width, hv.height); octx.clearRect(0, 0, ov.width, ov.height);
     liveSeg = null; segs.clear(); setLive(false); streamAtBottom = true;
     pane.innerHTML = '<div class="stream-empty" id="streamEmpty">等待当前市场的分析…</div>';
     $('summaryText').textContent = '等待第一次决策…';
@@ -617,6 +645,7 @@
     if (mutating) return;
     const current = view, s = await readView('/api/state');
     if (!s || view !== current || mutating) return;
+    stats.states++;
     const id = s.multi_market ? s.market_id : null;
     if (id !== activeId || (S && marketKey(S) !== marketKey(s))) resetView(id);
     $('marketStrip').hidden = !id;
@@ -641,11 +670,11 @@
     if (!isBinanceSource(s.source) || s.booting) HEAT = null;
     if (s.booting) {
       lastPrice = null;
-      $("symName").textContent = s.symbol || "—";
-      $("tfChip").textContent = s.interval || "";
-      $("hiTf").textContent = "";
+      text("symName",s.symbol || "—");
+      text("tfChip",s.interval || "");
+      text("hiTf","");
       $("price").textContent = "—";
-      $("cdNum").textContent = "—";
+      text("cdNum","—");
       $("aiPill").title = s.error || "正在连接行情…";
       setAi({ err: s.error || "正在连接行情…" });
       return;
@@ -662,8 +691,8 @@
   function setAi({ main, sub, cls = "", err }) {
     const pill = $("aiPill");
     pill.className = "ai-pill " + (err ? "err" : cls);
-    $("aiMain").textContent = err ? "连接异常" : main;
-    $("aiSub").textContent = err ? err.slice(0, 24) : sub;
+    text("aiMain",err ? "连接异常" : main);
+    text("aiSub",err ? err.slice(0, 24) : sub);
   }
 
   // 设置页：把 ATR 倍数换算成当前点数，实时显示（ATR 每根变）
@@ -682,14 +711,14 @@
   }
 
   function renderTop(s) {
-    $("symName").textContent = s.symbol;
-    $("tfChip").textContent = s.interval || "";
-    $("hiTf").textContent = s.high_interval ? " · 大周期 " + s.high_interval : "";
+    text("symName",s.symbol);
+    text("tfChip",s.interval || "");
+    text("hiTf",s.high_interval ? " · 大周期 " + s.high_interval : "");
     const pe = $("price");
     if (s.price != null) {
-      pe.textContent = Number(s.price).toFixed(2);
+      text("price",Number(s.price).toFixed(2));
       if (lastPrice !== null && s.price !== lastPrice) {
-        pe.classList.remove("up", "down"); void pe.offsetWidth;
+        pe.classList.remove(s.price > lastPrice ? "down" : "up");
         pe.classList.add(s.price > lastPrice ? "up" : "down");
       }
       lastPrice = s.price;
@@ -704,16 +733,16 @@
       setAi({ main: a.phase === "skipping" ? "AI 观望" : "AI 待命", sub });
     }
     if (s.countdown != null) {
-      $("cdNum").textContent = `${pad(Math.floor(s.countdown / 60))}:${pad(s.countdown % 60)}`;
+      text("cdNum",`${pad(Math.floor(s.countdown / 60))}:${pad(s.countdown % 60)}`);
       $("cdProg").style.strokeDashoffset = (119.4 * s.countdown / (s.tf_sec || 900)).toFixed(1);
     }
     baseTagTxt = (s.interval || "").toUpperCase();
     highTagTxt = (s.high_interval || "").toUpperCase();
-    $("baseTag").textContent = baseTagTxt;
-    $("highTag").textContent = subMode === "vol" ? baseTagTxt : highTagTxt;
-    $("cdLabel").textContent = `${s.interval || ""} 收盘`;
+    text("baseTag",baseTagTxt);
+    text("highTag",subMode === "vol" ? baseTagTxt : highTagTxt);
+    text("cdLabel",`${s.interval || ""} 收盘`);
     const cd = s.countdown != null ? `${pad(Math.floor(s.countdown / 60))}:${pad(s.countdown % 60)} 后收盘` : "";
-    $("streamSub").textContent = a.paused ? "已暂停" : a.busy ? `分析中 · ${a.task}` : `等待下一根 · ${cd}`;
+    text("streamSub",a.paused ? "已暂停" : a.busy ? `分析中 · ${a.task}` : `等待下一根 · ${cd}`);
     updateAtrPts(s);
   }
 
@@ -769,7 +798,7 @@
       if (d.reason) h += `<div class="reason">${esc(d.reason)}</div>`;
       h += `</div>`;
     }
-    $("decCards").innerHTML = h;
+    panel("decCards",h);
   }
 
   /* ---------------- AI 实时分析（SSE 流式 + 打字机） ---------------- */
@@ -878,7 +907,9 @@
 
   function connectStream() {
     stream?.close();
+    stats.streams++;
     const es = stream = new EventSource("/api/stream");
+    es.addEventListener('error',()=>stats.reconnects++);
     const on = (type, handler) => es.addEventListener(type, e => {
       if (stream === es) handler(e);
     });
@@ -952,7 +983,7 @@
     } else {
       h = `<div class="card"><div class="empty">空仓 · 没有挂单</div></div>`;
     }
-    $("tab-position").innerHTML = h;
+    panel("tab-position",h);
   }
 
   function tlItem(st) {
@@ -999,7 +1030,7 @@
     if (d.side) t += d.side === "buy" ? " 多" : " 空";
     if (d.entry) t += ` @${fx(d.entry)}`;
     if (d.reason) t += ` · ${d.reason}`;
-    $("summaryText").textContent = t;
+    text("summaryText",t);
   }
 
   /* ---------------- 设置页 ---------------- */
